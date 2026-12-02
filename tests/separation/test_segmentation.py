@@ -4,7 +4,7 @@ import pytest
 from soundfinder.separation import AudioSegment, SeparationError, segment_by_onsets
 
 
-def test_segments_between_onsets_and_ends_last_at_end_of_audio():
+def test_extracts_fixed_duration_windows_after_each_onset():
     sample_rate = 10
     samples = np.arange(100, dtype=np.float32)
 
@@ -13,12 +13,22 @@ def test_segments_between_onsets_and_ends_last_at_end_of_audio():
     assert len(segments) == 2
     assert all(isinstance(segment, AudioSegment) for segment in segments)
     assert segments[0].start_time == 2.0
-    assert segments[0].end_time == 5.0
-    assert segments[0].duration == 3.0
-    assert np.array_equal(segments[0].samples[0], samples[20:50])
+    assert segments[0].end_time == 2.3
+    assert segments[0].duration == 0.3
+    assert np.array_equal(segments[0].samples[0], samples[20:23])
     assert segments[1].start_time == 5.0
-    assert segments[1].end_time == 10.0
-    assert np.array_equal(segments[1].samples[0], samples[50:])
+    assert segments[1].end_time == 5.3
+    assert np.array_equal(segments[1].samples[0], samples[50:53])
+
+
+def test_overlapping_onset_windows_are_kept_separate():
+    sample_rate = 10
+    samples = np.arange(100, dtype=np.float32)
+
+    segments = segment_by_onsets(samples, sample_rate, [1.0, 1.2])
+
+    assert np.array_equal(segments[0].samples[0], samples[10:13])
+    assert np.array_equal(segments[1].samples[0], samples[12:15])
 
 
 def test_segments_preserve_stereo_channels():
@@ -29,8 +39,20 @@ def test_segments_preserve_stereo_channels():
 
     segments = segment_by_onsets(samples, sample_rate, [1.0])
 
-    assert segments[0].samples.shape == (2, 90)
-    assert np.array_equal(segments[0].samples, samples[:, 10:])
+    assert segments[0].samples.shape == (2, 3)
+    assert np.array_equal(segments[0].samples, samples[:, 10:13])
+
+
+def test_shortens_window_when_it_reaches_end_of_audio():
+    sample_rate = 10
+    samples = np.arange(10, dtype=np.float32)
+
+    segments = segment_by_onsets(samples, sample_rate, [0.8])
+
+    assert segments[0].start_time == 0.8
+    assert segments[0].end_time == 1.0
+    assert segments[0].duration == 0.2
+    assert np.array_equal(segments[0].samples[0], samples[8:])
 
 
 def test_returns_no_segments_when_there_are_no_onsets():

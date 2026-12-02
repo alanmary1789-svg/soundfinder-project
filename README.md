@@ -13,8 +13,9 @@ SoundFinder is currently under development as part of a student project.
 - Import and analyze a reference audio track
 - Separate the track into exploitable audio components
 - Detect onsets in an isolated reference stem
-- Segment the stem between consecutive onsets
-- Identify instruments using machine learning
+- Extract a 0.3-second window after each onset in the isolated stem
+- Use pure hi-hat hits as templates to remove matching hi-hats from kick/snare hits
+- Classify kick, snare, and closed hi-hat hits using acoustic rules (initial prototype)
 - Index a local sample library
 - Search for acoustically similar samples
 - Return and preview the most relevant samples
