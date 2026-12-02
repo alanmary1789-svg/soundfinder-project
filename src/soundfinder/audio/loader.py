@@ -3,10 +3,11 @@
 from dataclasses import dataclass
 from pathlib import Path
 
+import audioread
 import librosa
 import numpy as np
-from mutagen.mp3 import MP3
-
+from mutagen import MutagenError
+from mutagen.mp3 import MP3, BitrateMode
 
 TARGET_SAMPLE_RATE = 44_100
 MAX_DURATION_SECONDS = 4.0
@@ -55,7 +56,7 @@ def load_audio(path: str | Path) -> AudioData:
             mono=True,
             dtype=np.float32,
         )
-    except (OSError, ValueError, RuntimeError) as error:
+    except (audioread.DecodeError, OSError, ValueError, RuntimeError) as error:
         raise AudioValidationError(f"Could not decode audio file: {audio_path}") from error
 
     samples = np.asarray(samples, dtype=np.float32)
@@ -72,10 +73,13 @@ def load_audio(path: str | Path) -> AudioData:
 
 
 def _validate_duration(path: Path, suffix: str) -> None:
-    if suffix == ".mp3":
-        duration = MP3(path).info.length
-    else:
-        duration = librosa.get_duration(path=path)
+    try:
+        if suffix == ".mp3":
+            duration = MP3(path).info.length
+        else:
+            duration = librosa.get_duration(path=path)
+    except (audioread.DecodeError, MutagenError, OSError, ValueError, RuntimeError) as error:
+        raise AudioValidationError(f"Could not read audio file: {path}") from error
 
     if duration > MAX_DURATION_SECONDS:
         raise AudioValidationError(
@@ -85,8 +89,16 @@ def _validate_duration(path: Path, suffix: str) -> None:
 
 
 def _validate_mp3_bitrate(path: Path) -> None:
-    bitrate = MP3(path).info.bitrate
-    if bitrate != MP3_BITRATE:
+    try:
+        info = MP3(path).info
+    except (MutagenError, OSError, ValueError, RuntimeError) as error:
+        raise AudioValidationError(f"Could not read MP3 file: {path}") from error
+
+    if (
+        info.bitrate_mode is not BitrateMode.CBR
+        or abs(info.bitrate - MP3_BITRATE) > 500
+    ):
         raise AudioValidationError(
-            f"MP3 bitrate is {bitrate} b/s; only 320000 b/s is supported."
+            f"MP3 must use a constant bitrate of 320 kb/s; "
+            f"detected {info.bitrate} b/s ({info.bitrate_mode})."
         )
