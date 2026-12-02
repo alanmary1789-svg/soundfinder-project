@@ -12,6 +12,8 @@ SoundFinder is currently under development as part of a student project.
 
 - Import and analyze a reference audio track
 - Separate the track into exploitable audio components
+- Detect onsets in an isolated reference stem
+- Segment the stem between consecutive onsets
 - Identify instruments using machine learning
 - Index a local sample library
 - Search for acoustically similar samples
