@@ -1,7 +1,10 @@
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
 from soundfinder.separation import DemucsSeparator, SeparationError
+from soundfinder.separation.demucs_separator import resolve_device
 
 # Ces tests sont ignorés si Demucs n'est pas installé (dépendance optionnelle).
 pytest.importorskip("demucs")
@@ -53,4 +56,39 @@ def test_other_sample_rates_are_resampled_to_the_model_rate():
 def test_unknown_two_stems_source_is_rejected():
     with pytest.raises(SeparationError, match="Unknown source"):
         DemucsSeparator(model_name=TEST_MODEL, two_stems="piano")
-        
+
+
+def test_default_settings_are_reproducible():
+    separator = DemucsSeparator(model_name=TEST_MODEL)
+
+    first = separator.separate(_noise(), SAMPLE_RATE)
+    second = separator.separate(_noise(), SAMPLE_RATE)
+
+    assert separator.shifts == 0
+    for stem_a, stem_b in zip(first, second, strict=True):
+        assert np.allclose(stem_a.samples, stem_b.samples, atol=1e-6)
+
+
+def test_negative_shifts_are_rejected():
+    with pytest.raises(SeparationError, match="shifts"):
+        DemucsSeparator(model_name=TEST_MODEL, shifts=-1)
+
+
+def _fake_torch(cuda: bool, mps: bool):
+    """Imite les fonctions de détection du matériel de PyTorch."""
+    return SimpleNamespace(
+        cuda=SimpleNamespace(is_available=lambda: cuda),
+        backends=SimpleNamespace(mps=SimpleNamespace(is_available=lambda: mps)),
+    )
+
+
+@pytest.mark.parametrize(
+    ("cuda", "mps", "expected"),
+    [(True, True, "cuda"), (False, True, "mps"), (False, False, "cpu")],
+)
+def test_auto_device_prefers_cuda_then_mps_then_cpu(cuda, mps, expected):
+    assert resolve_device(_fake_torch(cuda, mps), "auto") == expected
+
+
+def test_explicit_device_is_kept():
+    assert resolve_device(_fake_torch(True, True), "cpu") == "cpu"

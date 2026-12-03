@@ -83,3 +83,14 @@ instant = index_echantillon / drums.sample_rate   # position en secondes
 
 Extrait de 36,1 s, processeur d'un MacBook Air : Demucs 10,4 s, HPSS 3,9 s.
 Le System Design prévoit 60 s pour l'analyse complète de 30 s d'audio.
+Extraits de 7 s de MUSDB18 (moyenne sur 50) : Demucs 1,2 s sur la puce graphique
+(`mps`), 3,0 s sur le processeur.
+
+
+### Réglages par défaut de `DemucsSeparator`
+
+| Paramètre | Défaut | Raison |
+|-----------|--------|--------|
+| `model_name` | `htdemucs` | même qualité moyenne que `htdemucs_ft` sur MUSDB18, 4 fois plus rapide |
+| `device` | `auto` | carte NVIDIA (`cuda`), sinon puce graphique du Mac (`mps`), sinon processeur ; résultats identiques, seul le temps change |
+| `shifts` | `0` | résultats **reproductibles** : avec `shifts=1`, Demucs décale le morceau au hasard et deux analyses peuvent différer de plusieurs dB |
