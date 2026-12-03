@@ -43,8 +43,8 @@ def main() -> None:
     )
     parser.add_argument("--margin", type=float, default=1.0, help="HPSS : sévérité (>= 1).")
     parser.add_argument("--model", default="htdemucs", help="Demucs : nom du modèle.")
-    parser.add_argument("--device", default="cpu", help="Demucs : cpu, mps ou cuda.")
-    parser.add_argument("--shifts", type=int, default=1, help="Demucs : décalages moyennés.")
+    parser.add_argument("--device", default="auto", help="Demucs : auto, cpu, mps ou cuda.")
+    parser.add_argument("--shifts", type=int, default=0, help="Demucs : décalages moyennés.")
     parser.add_argument(
         "--output",
         type=Path,
@@ -62,10 +62,9 @@ def main() -> None:
     if "hpss" in args.methods:
         separators["hpss"] = (HPSSSeparator(margin=args.margin), f"margin={args.margin:g}")
     if "demucs" in args.methods:
-        separators["demucs"] = (
-            DemucsSeparator(model_name=args.model, device=args.device, shifts=args.shifts),
-            f"{args.model}/{args.device}/shifts={args.shifts}",
-        )
+        demucs = DemucsSeparator(model_name=args.model, device=args.device, shifts=args.shifts)
+        # demucs.device indique le matériel réellement utilisé (utile avec "auto").
+        separators["demucs"] = (demucs, f"{args.model}/{demucs.device}/shifts={args.shifts}")
 
     rows = []
     for folder in tracks:
