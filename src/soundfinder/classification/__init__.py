@@ -6,6 +6,7 @@ from .drum_rules import (
     classify_drum_hit,
     extract_drum_features,
 )
+from .io import save_drum_analyses
 
 __all__ = [
     "ClassificationError",
@@ -15,4 +16,5 @@ __all__ = [
     "classify_and_subtract_hihats",
     "classify_drum_hit",
     "extract_drum_features",
+    "save_drum_analyses",
 ]

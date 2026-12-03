@@ -9,6 +9,7 @@ from .base import SeparationError, to_channels_first
 from .onsets import detect_onsets
 
 SEGMENT_DURATION_SECONDS = 0.3
+ONSET_GUARD_SECONDS = 0.005
 
 
 @dataclass(frozen=True)
@@ -31,11 +32,12 @@ def segment_by_onsets(
     sample_rate: int,
     onset_times: Iterable[float],
 ) -> list[AudioSegment]:
-    """Extract a 0.3-second window after each onset, clipping at end of audio.
+    """Extract up to 0.3 seconds after each onset, clipping at the next onset.
 
-    Windows may overlap when onsets are less than 0.3 seconds apart. Audio
-    before the first onset is omitted. Returned samples use (channels,
-    samples) layout, matching the separation API.
+    A window ends early, with a small guard before the next onset, if that
+    onset occurs within 0.3 seconds. Audio before the first onset is omitted.
+    Returned samples use (channels, samples) layout, matching the separation
+    API.
     """
     if sample_rate <= 0:
         raise SeparationError(f"Invalid sample rate: {sample_rate}.")
@@ -67,6 +69,16 @@ def segment_by_onsets(
 
     window_samples = max(1, round(SEGMENT_DURATION_SECONDS * sample_rate))
     ends = np.minimum(starts + window_samples, audio.shape[1])
+    overlaps_next_onset = starts[1:] < starts[:-1] + window_samples
+    guarded_ends = np.maximum(
+        starts[:-1] + 1,
+        starts[1:] - round(ONSET_GUARD_SECONDS * sample_rate),
+    )
+    ends[:-1] = np.where(
+        overlaps_next_onset,
+        np.minimum(ends[:-1], guarded_ends),
+        ends[:-1],
+    )
     return [
         AudioSegment(
             samples=audio[:, start:end].copy(),

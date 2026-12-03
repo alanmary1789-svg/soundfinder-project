@@ -83,6 +83,51 @@ def test_keeps_target_unchanged_when_template_is_not_present():
     assert np.array_equal(results[1].samples[0], kick)
 
 
+def test_marks_short_segments_ambiguous_and_does_not_subtract_them():
+    hihat = _segment(_hihat(), 0)
+    short_kick_samples = _kick()[: int(0.05 * SAMPLE_RATE)]
+    short_kick = AudioSegment(
+        samples=short_kick_samples[np.newaxis, :],
+        sample_rate=SAMPLE_RATE,
+        start_time=0.3,
+        end_time=0.35,
+    )
+
+    results = classify_and_subtract_hihats([hihat, short_kick])
+
+    assert results[1].instrument is DrumInstrument.UNKNOWN
+    assert results[1].classification_note == "segment_too_short_for_reliable_classification"
+    assert results[1].subtraction is None
+
+
+def test_uses_best_matching_hihat_variant_for_subtraction():
+    first_variant = _hihat(seed=1)
+    repeated_first_variant = _hihat(seed=1)
+    matching_variant = _hihat(seed=42)
+    kick = _kick()
+    offset = 40
+    target = kick.copy()
+    target[offset:] += 0.05 * matching_variant[:-offset]
+    segments = [
+        _segment(first_variant, 0),
+        _segment(repeated_first_variant, 1),
+        _segment(matching_variant, 2),
+        _segment(target, 3),
+    ]
+
+    results = classify_and_subtract_hihats(segments)
+
+    assert results[0].hihat_type_id == 1
+    assert results[1].hihat_type_id == 1
+    assert results[2].hihat_type_id == 2
+    assert results[3].instrument is DrumInstrument.KICK
+    assert results[3].hihat_template_index == 2
+    assert results[3].subtracted_hihat_type_id == 2
+    assert results[3].subtraction is not None
+    assert results[3].subtraction.correlation > 0.9
+    assert np.sqrt(np.mean((results[3].samples[0] - kick) ** 2)) < 2e-4
+
+
 def test_requires_a_hihat_template_when_kick_or_snare_is_present():
     with pytest.raises(SeparationError, match="no pure hi-hat template"):
         classify_and_subtract_hihats([_segment(_kick(), 0)])
