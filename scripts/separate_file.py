@@ -34,6 +34,11 @@ def main() -> None:
     parser.add_argument("track", type=Path, help="Morceau à séparer (WAV, MP3...).")
     parser.add_argument("--method", choices=["hpss", "demucs"], default="hpss")
     parser.add_argument(
+        "--name",
+        default=None,
+        help="Nom du dossier du morceau dans la sortie (par défaut : nom du fichier).",
+    )
+    parser.add_argument(
         "--output",
         type=Path,
         default=Path("workspace/separation"),
@@ -52,8 +57,9 @@ def main() -> None:
     stems = separator.separate(samples, sample_rate)
     elapsed = time.perf_counter() - start
 
-    paths = save_stems(stems, args.output / args.track.stem / folder)
-
+    track_name = args.name or args.track.stem
+    paths = save_stems(stems, args.output / track_name / folder)
+    
     print(f"Séparation '{separator.name}' en {elapsed:.1f} s :")
     for stem, path in zip(stems, paths, strict=True):
         print(f"  {stem.name:<12} {stem.channels} canal(aux), {stem.duration:.1f} s -> {path}")
