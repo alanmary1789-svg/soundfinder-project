@@ -5,6 +5,17 @@ import numpy as np
 from .base import SeparationError, Separator, Stem
 
 
+def resolve_device(torch, device: str) -> str:
+    """Traduit `device="auto"` en matériel disponible : cuda, sinon mps, sinon cpu."""
+    if device != "auto":
+        return device
+    if torch.cuda.is_available():
+        return "cuda"
+    if torch.backends.mps.is_available():
+        return "mps"
+    return "cpu"
+
+
 class DemucsSeparator(Separator):
     """Sépare un morceau avec un modèle Demucs pré-entraîné.
 
@@ -15,6 +26,13 @@ class DemucsSeparator(Separator):
 
     Demucs travaille en stéréo à 44,1 kHz : l'entrée est convertie si
     nécessaire, et les sources sont renvoyées à la fréquence du modèle.
+
+    Réglages par défaut, choisis d'après l'évaluation sur MUSDB18 :
+    - `device="auto"` : carte NVIDIA (cuda), sinon puce graphique du Mac (mps),
+      sinon processeur. Les résultats sont identiques, seul le temps change ;
+    - `shifts=0` : aucun décalage aléatoire, donc des résultats reproductibles.
+      Avec `shifts=1`, deux analyses du même morceau peuvent différer de
+      plusieurs dB.
     """
 
     name = "demucs"
@@ -22,11 +40,13 @@ class DemucsSeparator(Separator):
     def __init__(
         self,
         model_name: str = "htdemucs",
-        device: str = "cpu",
-        shifts: int = 1,
+        device: str = "auto",
+        shifts: int = 0,
         two_stems: str | None = None,
     ) -> None:
         """Charge le modèle (téléchargé et mis en cache lors de la première utilisation)."""
+        if shifts < 0:
+            raise SeparationError(f"shifts must be >= 0, got {shifts}.")
         try:
             import torch
             from demucs.api import Separator as DemucsApi
@@ -38,11 +58,13 @@ class DemucsSeparator(Separator):
 
         self._torch = torch
         self._convert_audio = convert_audio
-        self._model = DemucsApi(model=model_name, device=device, shifts=shifts)
+        self.device = resolve_device(torch, device)
+        self._model = DemucsApi(model=model_name, device=self.device, shifts=shifts)
         sources = list(self._model.model.sources)
         if two_stems is not None and two_stems not in sources:
             raise SeparationError(f"Unknown source '{two_stems}'. Available: {sources}.")
         self.model_name = model_name
+        self.shifts = shifts
         self.two_stems = two_stems
 
     @property

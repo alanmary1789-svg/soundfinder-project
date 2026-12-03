@@ -46,7 +46,11 @@ def main() -> None:
     )
     parser.add_argument("--margin", type=float, default=1.0, help="HPSS : sévérité (>= 1).")
     parser.add_argument("--model", default="htdemucs", help="Demucs : nom du modèle.")
-    parser.add_argument("--device", default="cpu", help="Demucs : cpu, mps ou cuda.")
+    parser.add_argument(
+        "--device",
+        default="auto",
+        help="Demucs : auto (cuda, sinon mps, sinon cpu), cpu, mps ou cuda.",
+    )    
     parser.add_argument("--two-stems", default=None, help="Demucs : ex. drums -> drums/no_drums.")
     args = parser.parse_args()
 
