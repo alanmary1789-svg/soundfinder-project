@@ -9,12 +9,19 @@ description = "Intelligent audio sample retrieval for music production"
 readme = "README.md"
 requires-python = ">=3.11,<3.12"
 
-dependencies = []
+dependencies = [
+    "librosa>=0.10,<1",
+    "numpy>=1.24,<3",
+    "soundfile>=0.12,<1",
+]
 
 [project.optional-dependencies]
 dev = [
     "pytest>=8,<10",
     "ruff>=0.9",
+]
+demucs = [
+    "demucs>=4.1,<5",
 ]
 
 [tool.setuptools.packages.find]
