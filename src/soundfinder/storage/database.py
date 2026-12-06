@@ -265,7 +265,7 @@ class SampleDatabase:
         active_paths: Iterable[str | Path],
         root: str | Path | None = None,
     ) -> int:
-        """Supprime les samples retirés du disque (et leurs vecteurs en cascade)."""
+        """Supprime par lots les samples retirés du disque (et leurs vecteurs en cascade)."""
         normalized_active = {_normalize_path(p) for p in active_paths}
         norm_root = Path(_normalize_path(root)) if root is not None else None
         rows = self.conn.execute("SELECT id, file_path FROM samples;").fetchall()
@@ -281,8 +281,13 @@ class SampleDatabase:
         if not stale_ids:
             return 0
 
-        placeholders = ", ".join("?" for _ in stale_ids)
-        query = "DELETE FROM samples WHERE id IN (" + placeholders + ");"
+        deleted = 0
+        chunk_size = 500
         with self.conn:
-            cursor = self.conn.execute(query, stale_ids)
-        return int(cursor.rowcount)
+            for start in range(0, len(stale_ids), chunk_size):
+                batch = stale_ids[start : start + chunk_size]
+                placeholders = ", ".join("?" for _ in batch)
+                query = "DELETE FROM samples WHERE id IN (" + placeholders + ");"
+                cursor = self.conn.execute(query, batch)
+                deleted += int(cursor.rowcount)
+        return deleted
