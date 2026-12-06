@@ -136,3 +136,25 @@ def test_delete_missing_paths_cascades_all_vector_versions() -> None:
         ids, matrix = db.fetch_vectors(feature_version="dsp_v1")
         assert ids == [id_keep]
         assert matrix.shape == (1, 8)
+
+
+def test_delete_missing_paths_handles_more_than_sqlite_variable_limit(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "huge_pack"
+    rows = [
+        (str((root / f"sample_{i}.wav").resolve()), 1024, 1, "wav", "indexed")
+        for i in range(35_000)
+    ]
+    with SampleDatabase(":memory:") as db:
+        with db.conn:
+            db.conn.executemany(
+                """
+                INSERT INTO samples (file_path, file_size, mtime_ns, format, status)
+                VALUES (?, ?, ?, ?, ?);
+                """,
+                rows,
+            )
+
+        deleted = db.delete_missing_paths([], root=root)
+        assert deleted == 35_000
