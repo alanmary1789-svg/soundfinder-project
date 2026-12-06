@@ -78,7 +78,7 @@ def onsets_and_classes(samples: np.ndarray, rate: int) -> tuple[np.ndarray, list
     times = times[times < audio.shape[1] / rate]
     classes = []
     for segment in segment_by_onsets(audio, rate, times):
-        if segment.duration < MIN_CLASSIFICATION_DURATION_SECONDS:
+        if segment.duration_after_onset < MIN_CLASSIFICATION_DURATION_SECONDS:
             classes.append("short")
         else:
             classes.append(classify_drum_hit(segment.samples, rate).value)
