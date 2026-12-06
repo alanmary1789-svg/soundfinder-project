@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 
 from soundfinder.indexing import LibraryIndexer, stub_classify
+from soundfinder.indexing.contracts import stub_encode, stub_load_audio
 from soundfinder.storage import SampleDatabase
 
 
@@ -36,7 +37,7 @@ def test_index_directory_scans_recursively_and_stores_vectors(tmp_path: Path) ->
     (tmp_path / "notes.txt").write_text("ignored file", encoding="utf-8")
 
     with SampleDatabase(":memory:") as db:
-        indexer = LibraryIndexer(db=db, classifier=stub_classify)
+        indexer = LibraryIndexer(db=db, decoder=stub_load_audio, encoder=stub_encode, classifier=stub_classify)
         report = indexer.index_directory(tmp_path, feature_version="dsp_v1")
 
         assert report.scanned == 2
@@ -65,7 +66,7 @@ def test_incremental_scan_skips_unchanged_and_updates_modified(tmp_path: Path) -
     _write_test_wav(wav_2, freq=330.0)
 
     with SampleDatabase(":memory:") as db:
-        indexer = LibraryIndexer(db=db)
+        indexer = LibraryIndexer(db=db, decoder=stub_load_audio, encoder=stub_encode, classifier=stub_classify)
         first = indexer.index_directory(tmp_path)
         assert (first.indexed, first.skipped) == (2, 0)
 
@@ -92,7 +93,7 @@ def test_corrupted_and_too_long_files_are_isolated(tmp_path: Path) -> None:
     _write_test_wav(long_wav, duration_sec=5.0)
 
     with SampleDatabase(":memory:") as db:
-        indexer = LibraryIndexer(db=db)
+        indexer = LibraryIndexer(db=db, decoder=stub_load_audio, encoder=stub_encode)
         report = indexer.index_directory(tmp_path)
 
         assert report.scanned == 3
@@ -117,7 +118,7 @@ def test_cleanup_missing_removes_deleted_files(tmp_path: Path) -> None:
     _write_test_wav(drop_wav)
 
     with SampleDatabase(":memory:") as db:
-        indexer = LibraryIndexer(db=db)
+        indexer = LibraryIndexer(db=db, decoder=stub_load_audio, encoder=stub_encode)
         indexer.index_directory(tmp_path)
 
         drop_wav.unlink()
@@ -135,7 +136,7 @@ def test_progress_callback_and_invalid_directory(tmp_path: Path) -> None:
     seen: list[tuple[int, int, str]] = []
 
     with SampleDatabase(":memory:") as db:
-        indexer = LibraryIndexer(db=db)
+        indexer = LibraryIndexer(db=db, decoder=stub_load_audio, encoder=stub_encode)
         indexer.index_directory(
             tmp_path,
             progress_callback=lambda cur, tot, p: seen.append((cur, tot, p.name)),
@@ -144,3 +145,25 @@ def test_progress_callback_and_invalid_directory(tmp_path: Path) -> None:
 
         with pytest.raises(FileNotFoundError):
             indexer.index_directory(tmp_path / "does_not_exist")
+
+
+def test_index_two_directories_preserves_previous_folder(tmp_path: Path) -> None:
+    dir_a = tmp_path / "pack_a"
+    dir_b = tmp_path / "pack_b"
+    wav_a = dir_a / "kick_a.wav"
+    wav_b = dir_b / "snare_b.wav"
+    _write_test_wav(wav_a)
+    _write_test_wav(wav_b)
+
+    with SampleDatabase(":memory:") as db:
+        indexer = LibraryIndexer(
+            db=db, decoder=stub_load_audio, encoder=stub_encode
+        )
+        rep_a = indexer.index_directory(dir_a)
+        rep_b = indexer.index_directory(dir_b)
+
+        assert rep_a.indexed == 1
+        assert rep_b.indexed == 1
+        assert rep_b.deleted == 0
+        assert db.get_sample_by_path(wav_a) is not None
+        assert db.get_sample_by_path(wav_b) is not None

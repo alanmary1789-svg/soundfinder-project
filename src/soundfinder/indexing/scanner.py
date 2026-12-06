@@ -1,16 +1,10 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from soundfinder.indexing.contracts import (
-    AudioDecoder,
-    FeatureEncoder,
-    InstrumentClassifier,
-    stub_encode,
-    stub_load_audio,
-)
+from soundfinder.indexing.contracts import AudioDecoder, FeatureEncoder, InstrumentClassifier
 from soundfinder.storage import SampleDatabase, SampleRecord
 
 SUPPORTED_EXTENSIONS: frozenset[str] = frozenset({".wav", ".mp3"})
@@ -34,8 +28,8 @@ class LibraryIndexer:
     def __init__(
         self,
         db: SampleDatabase,
-        decoder: AudioDecoder = stub_load_audio,
-        encoder: FeatureEncoder = stub_encode,
+        decoder: AudioDecoder,
+        encoder: FeatureEncoder,
         classifier: InstrumentClassifier | None = None,
     ) -> None:
         self.db = db
@@ -87,7 +81,7 @@ class LibraryIndexer:
             )
 
         if cleanup_missing:
-            report.deleted = self.db.delete_missing_paths(active_paths)
+            report.deleted = self.db.delete_missing_paths(active_paths, root=root)
 
         return report
 

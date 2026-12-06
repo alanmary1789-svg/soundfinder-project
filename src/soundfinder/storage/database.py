@@ -260,27 +260,29 @@ class SampleDatabase:
 
         return sample_ids, np.vstack(vectors)
 
-    def delete_missing_paths(self, active_paths: Iterable[str | Path]) -> int:
+    def delete_missing_paths(
+        self,
+        active_paths: Iterable[str | Path],
+        root: str | Path | None = None,
+    ) -> int:
         """Supprime les samples retirés du disque (et leurs vecteurs en cascade)."""
         normalized_active = {_normalize_path(p) for p in active_paths}
+        norm_root = Path(_normalize_path(root)) if root is not None else None
         rows = self.conn.execute("SELECT id, file_path FROM samples;").fetchall()
         stale_ids = [
             int(row["id"])
             for row in rows
-            if str(row["file_path"]) not in normalized_active
+            if (
+                norm_root is None
+                or Path(str(row["file_path"])).is_relative_to(norm_root)
+            )
+            and str(row["file_path"]) not in normalized_active
         ]
         if not stale_ids:
             return 0
 
-        deleted = 0
-        batch_size = 500
+        placeholders = ", ".join("?" for _ in stale_ids)
+        query = "DELETE FROM samples WHERE id IN (" + placeholders + ");"
         with self.conn:
-            for i in range(0, len(stale_ids), batch_size):
-                batch = stale_ids[i : i + batch_size]
-                placeholders = ",".join("?" for _ in batch)
-                cursor = self.conn.execute(
-                    f"DELETE FROM samples WHERE id IN ({placeholders});",
-                    batch,
-                )
-                deleted += cursor.rowcount
-        return deleted
+            cursor = self.conn.execute(query, stale_ids)
+        return int(cursor.rowcount)
