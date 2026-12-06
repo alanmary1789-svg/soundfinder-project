@@ -11,10 +11,10 @@ Il complète `docs/separation_results.md`, qui mesure la séparation seule (SDR)
   Elle manque plus de coups (196) qu'elle n'en invente (115).
 - Les faux onsets sont **concentrés** : 4 morceaux sur 50 en produisent 43 %,
   avec en tête « Arise – Run Run Run », déjà identifié par l'évaluation SDR.
-- **42 % des faux onsets sont classés « kick »**, seulement 14 % « unknown » :
+- **42 % des faux onsets sont classés « kick »**, seulement 15 % « unknown » :
   la classe `UNKNOWN` ne protège pas la recherche contre les fuites.
 - Sur les vrais coups, la séparation change la classe **une fois sur quatre**.
-  La **snare** est la plus fragile : elle ne garde sa classe que dans 55 % des cas.
+  La **snare** est la plus fragile : elle ne garde sa classe que dans 54 % des cas.
 - `htdemucs_ft` ne fuit pas moins que `htdemucs` : on garde `htdemucs`.
 - Aucun indice simple, calculé après la séparation, ne permet de rejeter les
   fuites sans perdre de vrais coups. Le tri relève de la **classification**.
@@ -27,9 +27,11 @@ Il complète `docs/separation_results.md`, qui mesure la séparation seule (SDR)
   `scripts/prepare_musdb.py` (voir `docs/separation_results.md`).
 - **Séparation** : `htdemucs`, `device="auto"` (puce graphique `mps`),
   `shifts=0`, mode `two_stems="drums"`. Comparaison avec `htdemucs_ft`.
-- **Segmentation et classification** : code de Charles au commit `26f7edf`
-  (`detect_onsets`, `segment_by_onsets`, `classify_drum_hit`, fenêtres de moins
-  de 80 ms marquées trop courtes).
+- **Segmentation et classification** : code de Charles tel que fusionné dans
+  `main` par la PR n° 7 (`detect_onsets`, `segment_by_onsets` avec 5 ms gardées
+  avant chaque onset, `classify_drum_hit`, fenêtres de moins de 80 ms après
+  l'onset marquées trop courtes). Les règles de classification sont celles du
+  commit `26f7edf`.
 
 ### Mesure
 
@@ -75,8 +77,12 @@ par Git) ; l'option `--export-false` écrit chaque faux onset en WAV pour l'éco
 | Précision | 0,930 | 0,933 |
 | Rappel | 0,887 | 0,907 |
 | **F1** | **0,908** | **0,920** |
-| Même classe sur les onsets retrouvés | 77,1 % | 76,6 % |
+| Même classe sur les onsets retrouvés | 76,4 % | 76,6 % (*) |
 | Temps de séparation | 1× | environ 4× |
+
+(*) Mesuré avant la PR n° 7 (fenêtres sans les 5 ms avant l'onset) ; les
+autres lignes ne dépendent pas de ce changement. Avant la PR n° 7, `htdemucs`
+donnait 77,1 %.
 
 `htdemucs_ft` retrouve un peu plus de coups, mais **fuit autant** (et davantage
 sur Arise : 19 faux onsets contre 17), pour un calcul 4 fois plus long. Cela
@@ -112,9 +118,9 @@ Classes de l'ensemble des faux onsets :
 | Classe | Nombre | Part |
 |---|---:|---:|
 | **kick** | **48** | **41,7 %** |
-| snare | 19 | 16,5 % |
-| closed_hihat | 14 | 12,2 % |
-| unknown | 16 | 13,9 % |
+| snare | 17 | 14,8 % |
+| closed_hihat | 15 | 13,0 % |
+| unknown | 17 | 14,8 % |
 | trop court | 18 | 15,7 % |
 
 ## Effet de la séparation sur la classe des vrais coups
@@ -124,16 +130,17 @@ comparée à celle obtenue sur la batterie séparée (colonnes) :
 
 | vraie batterie ↓ / séparée → | kick | snare | hi-hat | unknown | trop court | Même classe |
 |---|---:|---:|---:|---:|---:|---:|
-| kick | **702** | 10 | 0 | 23 | 18 | 93,2 % |
-| snare | 41 | **205** | 34 | 87 | 4 | **55,3 %** |
-| closed_hihat | 10 | 4 | **146** | 16 | 3 | 81,6 % |
-| unknown | 26 | 6 | 13 | **81** | 3 | 62,8 % |
+| kick | **701** | 10 | 0 | 24 | 18 | 93,1 % |
+| snare | 41 | **203** | 37 | 95 | 3 | **53,6 %** |
+| closed_hihat | 11 | 4 | **142** | 19 | 4 | 78,9 % |
+| unknown | 24 | 4 | 12 | **77** | 3 | 64,2 % |
 | trop court | 44 | 0 | 2 | 8 | **50** | 48,1 % |
 
 - Le **kick** résiste bien à la séparation (93 %).
-- La **snare** est fragile : 23,5 % deviennent « unknown », 11 % « kick » et
-  9 % « hi-hat ». La règle de la snare repose sur la **platitude du spectre en
+- La **snare** est fragile : 25 % deviennent « unknown », 11 % « kick » et
+  10 % « hi-hat ». La règle de la snare repose sur la **platitude du spectre en
   médium** (le « bruit » du timbre de caisse claire), que la séparation modifie.
+- La **hi-hat** perd aussi un peu (79 %), surtout au profit de « unknown ».
 - La ligne « trop court » ne dépend pas du timbre : une fenêtre est raccourcie
   quand l'onset suivant est proche. Comme la batterie séparée a moins d'onsets,
   ses fenêtres sont parfois plus longues et deviennent classables (souvent en
@@ -164,6 +171,22 @@ l'autre sens.)
   onsets coûte 10 % des vrais coups.
 - **Conclusion** : pas de filtre après la séparation. Le tri des faux coups doit
   se faire dans la classification.
+
+## Effet de la PR n° 7 (5 ms gardées avant l'onset)
+
+Les mesures ont été refaites après la fusion de la PR n° 7. La détection des
+onsets n'a pas changé : précision, rappel, F1 et analyse des fuites sont
+identiques au coup près. Seule la classification bouge légèrement, car chaque
+fenêtre contient désormais 5 ms avant l'attaque :
+
+| | Avant la PR n° 7 | Après |
+|---|---:|---:|
+| Même classe sur les onsets retrouvés | 77,1 % | 76,4 % |
+| Snare : même classe | 55,3 % | 53,6 % |
+| Hi-hat : même classe | 81,6 % | 78,9 % |
+| Faux onsets classés kick / snare / hi-hat / unknown | 48 / 19 / 14 / 16 | 48 / 17 / 15 / 17 |
+
+Les conclusions sont inchangées.
 
 ## Recommandations
 
