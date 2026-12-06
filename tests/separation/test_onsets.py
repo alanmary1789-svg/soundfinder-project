@@ -46,10 +46,11 @@ def test_detect_and_segment_splits_signal_at_detected_onsets():
 
     assert len(segments) == len(EXPECTED_ONSETS)
     assert np.allclose(
-        [segment.start_time for segment in segments],
+        [segment.onset_time for segment in segments],
         EXPECTED_ONSETS,
         atol=0.03,
     )
+    assert all(segment.start_time <= segment.onset_time for segment in segments)
     assert segments[-1].end_time == 2.0
 
 

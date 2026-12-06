@@ -21,13 +21,15 @@ def _hihat(seed: int = 42) -> np.ndarray:
     return (np.fft.irfft(spectrum, n=SAMPLE_COUNT) * np.exp(-time * 18)).astype(np.float32)
 
 
-def _kick() -> np.ndarray:
+def _kick(frequency: float = 60.0) -> np.ndarray:
     time = np.arange(SAMPLE_COUNT) / SAMPLE_RATE
-    return (0.25 * np.exp(-time * 12) * np.sin(2 * np.pi * 60 * time)).astype(np.float32)
+    return (
+        0.25 * np.exp(-time * 12) * np.sin(2 * np.pi * frequency * time)
+    ).astype(np.float32)
 
 
-def _snare() -> np.ndarray:
-    rng = np.random.default_rng(10)
+def _snare(seed: int = 10) -> np.ndarray:
+    rng = np.random.default_rng(seed)
     noise = rng.standard_normal(SAMPLE_COUNT)
     frequencies = np.fft.rfftfreq(SAMPLE_COUNT, d=1 / SAMPLE_RATE)
     spectrum = np.fft.rfft(noise)
@@ -81,6 +83,35 @@ def test_keeps_target_unchanged_when_template_is_not_present():
     assert results[1].instrument is DrumInstrument.KICK
     assert results[1].subtraction is None
     assert np.array_equal(results[1].samples[0], kick)
+
+
+@pytest.mark.parametrize(
+    ("instrument", "first_hit", "different_hit", "type_attribute"),
+    [
+        (DrumInstrument.KICK, _kick(), _kick(frequency=110), "kick_type_id"),
+        (DrumInstrument.SNARE, _snare(), _snare(seed=11), "snare_type_id"),
+    ],
+)
+def test_groups_same_drum_sample_across_volume_changes(
+    instrument: DrumInstrument,
+    first_hit: np.ndarray,
+    different_hit: np.ndarray,
+    type_attribute: str,
+):
+    segments = [
+        _segment(_hihat(), 0),
+        _segment(first_hit, 1),
+        _segment(first_hit * 0.25, 2),
+        _segment(different_hit, 3),
+    ]
+
+    results = classify_and_subtract_hihats(segments)
+
+    assert results[1].instrument is instrument
+    assert results[2].instrument is instrument
+    assert getattr(results[1], type_attribute) == 1
+    assert getattr(results[2], type_attribute) == 1
+    assert getattr(results[3], type_attribute) == 2
 
 
 def test_marks_short_segments_ambiguous_and_does_not_subtract_them():
@@ -163,3 +194,8 @@ def test_can_ignore_initial_onsets_when_selecting_template():
 def test_rejects_negative_initial_onset_skip():
     with pytest.raises(SeparationError, match="non-negative integer"):
         classify_and_subtract_hihats([], ignore_initial_onsets=-1)
+
+
+def test_rejects_invalid_drum_type_similarity():
+    with pytest.raises(SeparationError, match="Drum type similarity"):
+        classify_and_subtract_hihats([], drum_type_similarity=1.1)

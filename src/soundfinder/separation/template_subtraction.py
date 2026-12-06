@@ -13,13 +13,14 @@ class TemplateMismatchError(SeparationError):
 
 @dataclass(frozen=True)
 class TemplateSubtractionResult:
-    """Residual audio and diagnostics from subtracting an aligned template."""
+    """Residual, extracted template component, and alignment diagnostics."""
 
     samples: np.ndarray
     sample_rate: int
     lag_samples: int
     gain: float
     correlation: float
+    subtracted_samples: np.ndarray
 
     @property
     def lag_seconds(self) -> float:
@@ -97,14 +98,17 @@ def subtract_template(
         raise SeparationError("Cannot subtract a silent template.")
     gain = float(np.sum(target_overlap * template_overlap) / template_energy)
 
+    subtracted = np.zeros_like(target_audio, dtype=np.float64)
+    subtracted[:, target_slice] = gain * template_audio[:, template_slice]
     residual = target_audio.astype(np.float64)
-    residual[:, target_slice] -= gain * template_audio[:, template_slice]
+    residual -= subtracted
     return TemplateSubtractionResult(
         samples=residual.astype(np.float32),
         sample_rate=sample_rate,
         lag_samples=lag,
         gain=gain,
         correlation=correlation,
+        subtracted_samples=subtracted.astype(np.float32),
     )
 
 

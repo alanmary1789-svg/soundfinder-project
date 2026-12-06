@@ -13,10 +13,13 @@ SoundFinder is currently under development as part of a student project.
 - Import and analyze a reference audio track
 - Separate the track into exploitable audio components
 - Detect onsets in an isolated reference stem
-- Extract up to a 0.3-second window after each refined onset, leaving a short guard before the next onset
+- Keep 5 ms before each refined onset and extract up to 0.3 seconds after it, leaving a short guard before the next onset
 - Mark windows shorter than 0.08 seconds as ambiguous instead of classifying them
 - Use pure hi-hat hits as a template bank to match and remove hi-hat variants from kick/snare hits
-- Number distinct hi-hat variants and export a catalog that records which variant was subtracted from each one-shot
+- Group similar kick, snare, and hi-hat hits into numbered types, independent of volume
+- Export a catalog that records each hit's type and any hi-hat variant subtracted from it
+- Export one normalized, listenable representative one-shot per type with a human-readable sound summary
+- Reassemble classified one-shots into full-length, time-aligned, type-specific stems, including matched hi-hat components extracted from kick/snare hits
 - Classify kick, snare, and closed hi-hat hits using acoustic rules (initial prototype)
 - Index a local sample library
 - Search for acoustically similar samples
