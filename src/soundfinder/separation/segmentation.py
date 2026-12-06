@@ -9,22 +9,30 @@ from .base import SeparationError, to_channels_first
 from .onsets import detect_onsets
 
 SEGMENT_DURATION_SECONDS = 0.3
+PRE_ONSET_SECONDS = 0.005
 ONSET_GUARD_SECONDS = 0.005
 
 
 @dataclass(frozen=True)
 class AudioSegment:
-    """A fixed-duration channel-first audio window after an onset."""
+    """A channel-first audio window with its crop start and detected onset."""
 
     samples: np.ndarray
     sample_rate: int
     start_time: float
     end_time: float
+    onset_time: float | None = None
 
     @property
     def duration(self) -> float:
         """Return the segment duration in seconds."""
         return self.samples.shape[1] / self.sample_rate
+
+    @property
+    def duration_after_onset(self) -> float:
+        """Return the captured duration from the onset to the window end."""
+        onset_time = self.start_time if self.onset_time is None else self.onset_time
+        return max(0.0, self.end_time - onset_time)
 
 
 def segment_by_onsets(
@@ -32,12 +40,11 @@ def segment_by_onsets(
     sample_rate: int,
     onset_times: Iterable[float],
 ) -> list[AudioSegment]:
-    """Extract up to 0.3 seconds after each onset, clipping at the next onset.
+    """Keep 5 ms before each onset and up to 0.3 seconds after it.
 
     A window ends early, with a small guard before the next onset, if that
-    onset occurs within 0.3 seconds. Audio before the first onset is omitted.
-    Returned samples use (channels, samples) layout, matching the separation
-    API.
+    onset occurs within 0.3 seconds. Pre-onset context is clipped at the start
+    of the track. Returned samples use (channels, samples) layout.
     """
     if sample_rate <= 0:
         raise SeparationError(f"Invalid sample rate: {sample_rate}.")
@@ -61,22 +68,23 @@ def segment_by_onsets(
     if np.any(np.diff(times) <= 0):
         raise SeparationError("Onset times must be strictly increasing.")
 
-    starts = np.rint(times * sample_rate).astype(np.int64)
-    if np.any(np.diff(starts) <= 0):
+    onset_samples = np.rint(times * sample_rate).astype(np.int64)
+    if np.any(np.diff(onset_samples) <= 0):
         raise SeparationError("Onset times must map to distinct audio samples.")
-    if starts[-1] >= audio.shape[1]:
+    if onset_samples[-1] >= audio.shape[1]:
         raise SeparationError("Onset time falls beyond the final audio sample.")
 
     window_samples = max(1, round(SEGMENT_DURATION_SECONDS * sample_rate))
-    ends = np.minimum(starts + window_samples, audio.shape[1])
-    overlaps_next_onset = starts[1:] < starts[:-1] + window_samples
-    guarded_ends = np.maximum(
-        starts[:-1] + 1,
-        starts[1:] - round(ONSET_GUARD_SECONDS * sample_rate),
+    starts = np.maximum(
+        onset_samples - round(PRE_ONSET_SECONDS * sample_rate),
+        0,
     )
+    ends = np.minimum(onset_samples + window_samples, audio.shape[1])
+    overlaps_next_onset = onset_samples[1:] < onset_samples[:-1] + window_samples
+    guarded_ends = onset_samples[1:] - round(ONSET_GUARD_SECONDS * sample_rate)
     ends[:-1] = np.where(
         overlaps_next_onset,
-        np.minimum(ends[:-1], guarded_ends),
+        np.minimum(ends[:-1], np.maximum(starts[:-1] + 1, guarded_ends)),
         ends[:-1],
     )
     return [
@@ -85,8 +93,9 @@ def segment_by_onsets(
             sample_rate=sample_rate,
             start_time=float(start / sample_rate),
             end_time=float(end / sample_rate),
+            onset_time=float(onset_sample / sample_rate),
         )
-        for start, end in zip(starts, ends, strict=True)
+        for start, end, onset_sample in zip(starts, ends, onset_samples, strict=True)
     ]
 
 

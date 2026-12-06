@@ -24,6 +24,8 @@ class DrumHitAnalysis:
 
     segment: AudioSegment
     instrument: DrumInstrument
+    kick_type_id: int | None = None
+    snare_type_id: int | None = None
     hihat_template_index: int | None = None
     subtraction: TemplateSubtractionResult | None = None
     hihat_type_id: int | None = None
@@ -45,13 +47,15 @@ def classify_and_subtract_hihats(
     max_shift_seconds: float = 0.05,
     min_correlation: float = 0.3,
     hihat_type_similarity: float = 0.8,
+    drum_type_similarity: float = 0.8,
 ) -> list[DrumHitAnalysis]:
-    """Classify segments and subtract the best-matching pure hi-hat template.
+    """Classify hits, group repeated drum samples, and subtract hi-hat templates.
 
     Every segment classified as a closed hi-hat after `ignore_initial_onsets`
     is treated as a clean template. Kick and snare segments are compared with
     each template, and the strongest match is subtracted. A target that does not
-    match any template remains unchanged.
+    match any template remains unchanged. Repeated kicks and snares are assigned
+    type IDs independently using full-band waveform similarity.
     """
     if (
         isinstance(ignore_initial_onsets, bool)
@@ -61,11 +65,13 @@ def classify_and_subtract_hihats(
         raise SeparationError("Number of initial onsets to ignore must be a non-negative integer.")
     if not np.isfinite(hihat_type_similarity) or not 0 <= hihat_type_similarity <= 1:
         raise SeparationError("Hi-hat type similarity must be between 0 and 1.")
+    if not np.isfinite(drum_type_similarity) or not 0 <= drum_type_similarity <= 1:
+        raise SeparationError("Drum type similarity must be between 0 and 1.")
 
     classifications = []
     classification_notes = []
     for segment in segments:
-        if segment.duration < MIN_CLASSIFICATION_DURATION_SECONDS:
+        if segment.duration_after_onset < MIN_CLASSIFICATION_DURATION_SECONDS:
             classifications.append(DrumInstrument.UNKNOWN)
             classification_notes.append("segment_too_short_for_reliable_classification")
         else:
@@ -73,12 +79,31 @@ def classify_and_subtract_hihats(
                 classify_drum_hit(segment.samples, segment.sample_rate)
             )
             classification_notes.append(None)
-    hihat_type_ids = _assign_hihat_type_ids(
-        segments,
-        classifications,
-        max_shift_seconds=max_shift_seconds,
-        min_similarity=hihat_type_similarity,
-    )
+    type_ids_by_instrument = {
+        DrumInstrument.CLOSED_HIHAT: _assign_type_ids(
+            segments,
+            classifications,
+            target_instrument=DrumInstrument.CLOSED_HIHAT,
+            max_shift_seconds=max_shift_seconds,
+            min_similarity=hihat_type_similarity,
+        ),
+        DrumInstrument.KICK: _assign_type_ids(
+            segments,
+            classifications,
+            target_instrument=DrumInstrument.KICK,
+            max_shift_seconds=max_shift_seconds,
+            min_similarity=drum_type_similarity,
+            alignment_min_frequency_hz=20.0,
+        ),
+        DrumInstrument.SNARE: _assign_type_ids(
+            segments,
+            classifications,
+            target_instrument=DrumInstrument.SNARE,
+            max_shift_seconds=max_shift_seconds,
+            min_similarity=drum_type_similarity,
+            alignment_min_frequency_hz=20.0,
+        ),
+    }
     template_indices = [
         index
         for index, instrument in enumerate(classifications)
@@ -98,7 +123,9 @@ def classify_and_subtract_hihats(
             DrumHitAnalysis(
                 segment=segment,
                 instrument=instrument,
-                hihat_type_id=hihat_type_ids.get(index),
+                kick_type_id=type_ids_by_instrument[DrumInstrument.KICK].get(index),
+                snare_type_id=type_ids_by_instrument[DrumInstrument.SNARE].get(index),
+                hihat_type_id=type_ids_by_instrument[DrumInstrument.CLOSED_HIHAT].get(index),
                 classification_note=classification_notes[index],
             )
             for index, (segment, instrument) in enumerate(
@@ -115,7 +142,9 @@ def classify_and_subtract_hihats(
                 DrumHitAnalysis(
                     segment=segment,
                     instrument=instrument,
-                    hihat_type_id=hihat_type_ids.get(index),
+                    kick_type_id=type_ids_by_instrument[DrumInstrument.KICK].get(index),
+                    snare_type_id=type_ids_by_instrument[DrumInstrument.SNARE].get(index),
+                    hihat_type_id=type_ids_by_instrument[DrumInstrument.CLOSED_HIHAT].get(index),
                     classification_note=classification_notes[index],
                 )
             )
@@ -147,34 +176,47 @@ def classify_and_subtract_hihats(
                 best_subtraction = subtraction
 
         if best_subtraction is None:
-            results.append(DrumHitAnalysis(segment=segment, instrument=instrument))
+            results.append(
+                DrumHitAnalysis(
+                    segment=segment,
+                    instrument=instrument,
+                    kick_type_id=type_ids_by_instrument[DrumInstrument.KICK].get(index),
+                    snare_type_id=type_ids_by_instrument[DrumInstrument.SNARE].get(index),
+                )
+            )
         else:
             results.append(
                 DrumHitAnalysis(
                     segment=segment,
                     instrument=instrument,
+                    kick_type_id=type_ids_by_instrument[DrumInstrument.KICK].get(index),
+                    snare_type_id=type_ids_by_instrument[DrumInstrument.SNARE].get(index),
                     hihat_template_index=best_template_index,
                     subtraction=best_subtraction,
-                    subtracted_hihat_type_id=hihat_type_ids[best_template_index],
+                    subtracted_hihat_type_id=type_ids_by_instrument[
+                        DrumInstrument.CLOSED_HIHAT
+                    ][best_template_index],
                 )
             )
 
     return results
 
 
-def _assign_hihat_type_ids(
+def _assign_type_ids(
     segments: Sequence[AudioSegment],
     classifications: Sequence[DrumInstrument],
     *,
+    target_instrument: DrumInstrument,
     max_shift_seconds: float,
     min_similarity: float,
+    alignment_min_frequency_hz: float = 4_000.0,
 ) -> dict[int, int]:
-    """Group similar clean hi-hat hits into numbered types by first occurrence."""
+    """Group similar hits of one instrument into types by first occurrence."""
     type_ids: dict[int, int] = {}
     representatives: list[tuple[int, int]] = []
 
-    for index, instrument in enumerate(classifications):
-        if instrument is not DrumInstrument.CLOSED_HIHAT:
+    for index, hit_instrument in enumerate(classifications):
+        if hit_instrument is not target_instrument:
             continue
 
         best_type_id: int | None = None
@@ -183,13 +225,14 @@ def _assign_hihat_type_ids(
         for representative_index, type_id in representatives:
             representative = segments[representative_index]
             if segment.sample_rate != representative.sample_rate:
-                raise SeparationError("Hi-hat templates must use the same sample rate.")
+                raise SeparationError("Hits being compared must use the same sample rate.")
             try:
                 comparison = subtract_template(
                     segment.samples,
                     representative.samples,
                     segment.sample_rate,
                     max_shift_seconds=max_shift_seconds,
+                    alignment_min_frequency_hz=alignment_min_frequency_hz,
                     min_correlation=min_similarity,
                 )
             except TemplateMismatchError:

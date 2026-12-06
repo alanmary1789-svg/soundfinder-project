@@ -33,6 +33,20 @@ def test_aligns_and_subtracts_scaled_template_from_mixed_hit():
     assert result.correlation > 0.99
     residual_error = result.samples[0] - kick
     assert np.sqrt(np.mean(residual_error**2)) < 2e-4
+    assert np.allclose(
+        result.samples + result.subtracted_samples,
+        target[np.newaxis, :],
+        atol=1e-7,
+    )
+    assert np.sqrt(
+        np.mean(
+            (
+                result.subtracted_samples[0, offset : offset + len(template)]
+                - gain * template
+            )
+            ** 2
+        )
+    ) < 2e-4
 
 
 def test_preserves_stereo_template_subtraction():
@@ -43,8 +57,10 @@ def test_preserves_stereo_template_subtraction():
     result = subtract_template(target, template, SAMPLE_RATE)
 
     assert result.samples.shape == target.shape
+    assert result.subtracted_samples.shape == target.shape
     assert result.lag_samples == 25
     assert np.max(np.abs(result.samples)) < 0.002
+    assert np.allclose(result.samples + result.subtracted_samples, target, atol=1e-7)
 
 
 def test_aligns_template_that_starts_before_target_window():
