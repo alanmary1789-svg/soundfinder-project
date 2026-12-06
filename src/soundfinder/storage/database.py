@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import sqlite3
 from collections.abc import Iterable, Sequence
 from pathlib import Path
-import sqlite3
 from types import TracebackType
+from typing import Self
+
 import numpy as np
 from numpy.typing import NDArray
 
@@ -43,7 +45,7 @@ class SampleDatabase:
     def close(self) -> None:
         self.conn.close()
 
-    def __enter__(self) -> SampleDatabase:
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(
