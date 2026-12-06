@@ -19,7 +19,7 @@ ProgressCallback = Callable[[int, int, Path], None]
 
 @dataclass(slots=True)
 class IndexingReport:
-    """Bilan d'une exÃ©cution d'indexation de bibliothÃ¨que locale."""
+    """Bilan d'une exécution d'indexation de bibliothèque locale."""
 
     scanned: int = 0
     indexed: int = 0
@@ -29,7 +29,7 @@ class IndexingReport:
 
 
 class LibraryIndexer:
-    """Orchestre le scan incrÃ©mental d'un dossier de samples vers SQLite."""
+    """Orchestre le scan incrémental d'un dossier de samples vers SQLite."""
 
     def __init__(
         self,
@@ -45,7 +45,7 @@ class LibraryIndexer:
 
     @staticmethod
     def discover_audio_files(root_dir: Path) -> list[Path]:
-        """Liste rÃ©cursivement les fichiers WAV et MP3 triÃ©s par chemin."""
+        """Liste récursivement les fichiers WAV et MP3 triés par chemin."""
         if not root_dir.exists():
             raise FileNotFoundError(f"Dossier introuvable : {root_dir}")
         if not root_dir.is_dir():
@@ -66,7 +66,7 @@ class LibraryIndexer:
         cleanup_missing: bool = True,
         progress_callback: ProgressCallback | None = None,
     ) -> IndexingReport:
-        """Indexe un rÃ©pertoire local sans modifier les fichiers originaux."""
+        """Indexe un répertoire local sans modifier les fichiers originaux."""
         root = Path(root_dir).expanduser().resolve()
         audio_files = self.discover_audio_files(root)
         total = len(audio_files)
@@ -111,7 +111,7 @@ class LibraryIndexer:
                     mtime_ns=0,
                     format=ext,
                     status="error",
-                    error_message=f"Erreur systÃ¨me : {exc}",
+                    error_message=f"Erreur système : {exc}",
                 )
             )
             report.errors += 1
