@@ -12,11 +12,13 @@ membres la valident en relisant la Pull Request qui ajoute ce fichier.
 | Alan Mary | `alanmary1789-svg` | M2 : séparation de sources ; décodage du morceau de référence |
 | Charles Bouzou | `ChaBou13` | M1 : décodage des samples ; segmentation et classification des coups de batterie |
 | Guillaume Surleau | `gui2L` | M5 : stockage, indexation, orchestration et interface |
-| Hugo | à compléter | M3 ou M4 : à désigner |
-| Exodus Soenen | à compléter | M3 ou M4 : à désigner |
+| Hugo | `PePiou` | M3 probablement, en binôme avec Alan : à confirmer |
+| Exodus Soenen | `soenenexodus-create` | à désigner |
 
-- **M3** : classification apprise et protocole ML (dataset, baseline, matrice de confusion).
-- **M4** : features, embeddings et recherche par similarité (Top-K, Precision@5, nDCG@5).
+- **M3** : classification apprise et protocole ML (dataset, baseline, matrice de
+  confusion). Le travail sera réparti entre Hugo et Alan.
+- **M4** : features, embeddings et recherche par similarité (Top-K, Precision@5,
+  nDCG@5). Responsable à désigner.
 
 ## Écarts avec la fiche d'organisation V1
 
@@ -26,22 +28,28 @@ membres la valident en relisant la Pull Request qui ajoute ce fichier.
   par Alan, qui en a écrit la version provisoire (`load_track`) pour la séparation.
   Le décodeur des samples reste à Charles jusqu'à sa fusion, puis le module `audio/`
   passe à Alan.
+- **Classification apprise (M3)** : Alan y participe en binôme avec Hugo.
 - Les autres rôles sont inchangés.
 
 ## Responsabilités par module et par livrable
 
-| Module / livrable | Responsable | Appui | État au 7 décembre | Prochaine étape |
+Chaque livrable a son Issue GitHub, qui précise l'objectif, les entrées et sorties et
+les critères d'acceptation. Liste complète :
+https://github.com/alanmary1789-svg/soundfinder-project/issues
+
+| Module / livrable | Responsable | Appui | État au 8 décembre | Issue |
 |---|---|---|---|---|
-| `audio/` : décodeur des samples | Charles | Alan (relecture) | prêt, non fusionné (`feature/audio`) | Pull Request, puis le module passe à Alan |
-| `audio/` : morceau de référence | Alan | Guillaume (format `AudioData` de l'indexeur) | `load_track` provisoire dans `separation/io.py` | lecture stéréo de durée libre, puis suppression de `load_track` |
-| `separation/` : HPSS, Demucs, évaluation | Alan | — | fusionné et évalué (PR n° 2 et 3) | temps sur un PC Windows sans carte NVIDIA, morceau complet |
-| `segmentation/` : onsets, découpage, soustraction de la hi-hat | Charles | Alan (mesures) | fusionné (PR n° 7), rangé dans `separation/` | déplacer dans `segmentation/`, écrire le contrat, ne plus s'arrêter sans hi-hat isolée |
-| `classification/` : règles de batterie | Charles | Alan (mesures) | fusionné (PR n° 7) | régler les seuils sur des batteries séparées par Demucs |
-| Classifieur appris (phase 6) | M3 | Charles | non commencé | dataset, baseline, matrice de confusion |
-| `features/`, `similarity/` : descripteurs et Top-K | M4 | M3 | non commencé | descripteurs DSP, similarité cosinus, Top-K |
-| `storage/`, `indexing/` | Guillaume | Alan (décodeur) | fusionné (PR n° 4, 5 et 6) | brancher le vrai décodeur et le vrai encodeur |
-| `pipeline/` : orchestration, chaîne de bout en bout (phase 7) | Guillaume | Alan | non commencé | morceau → one-shots → Top-K |
-| `ui/` : interface et préécoute | Guillaume | Alan | non commencé | après le pipeline |
+| `audio/` : décodeur des samples | Charles | Alan (relecture) | prêt, non fusionné (`feature/audio`) | [#11](https://github.com/alanmary1789-svg/soundfinder-project/issues/11) |
+| `audio/` : morceau de référence | Alan | Guillaume (format `AudioData` de l'indexeur) | `load_track` provisoire dans `separation/io.py` | [#12](https://github.com/alanmary1789-svg/soundfinder-project/issues/12) |
+| `separation/` : HPSS, Demucs, évaluation | Alan | — | fusionné et évalué (PR n° 2 et 3) ; temps sur Windows et morceau complet à mesurer | [#13](https://github.com/alanmary1789-svg/soundfinder-project/issues/13) |
+| `segmentation/` : onsets, découpage, soustraction de la hi-hat | Charles | Alan (mesures) | fusionné (PR n° 7), rangé dans `separation/` | [#14](https://github.com/alanmary1789-svg/soundfinder-project/issues/14) |
+| `classification/` : règles de batterie | Charles | Alan (mesures) | fusionné (PR n° 7) ; s'arrête sans hi-hat isolée ; seuils à régler | [#15](https://github.com/alanmary1789-svg/soundfinder-project/issues/15), [#16](https://github.com/alanmary1789-svg/soundfinder-project/issues/16) |
+| Classifieur appris (phase 6) | M3 (Hugo et Alan, à répartir) | Charles | non commencé | [#17](https://github.com/alanmary1789-svg/soundfinder-project/issues/17) |
+| `features/`, `similarity/` : descripteurs et Top-K | M4 (à désigner) | M3 | non commencé | [#18](https://github.com/alanmary1789-svg/soundfinder-project/issues/18) |
+| `storage/`, `indexing/` | Guillaume | Alan (décodeur) | fusionné (PR n° 4, 5 et 6) ; bouchons à remplacer | [#19](https://github.com/alanmary1789-svg/soundfinder-project/issues/19) |
+| `pipeline/` : orchestration, chaîne de bout en bout (phase 7) | Guillaume | Alan | non commencé | [#20](https://github.com/alanmary1789-svg/soundfinder-project/issues/20) |
+| `ui/` : interface et préécoute | Guillaume | Alan | non commencé | [#21](https://github.com/alanmary1789-svg/soundfinder-project/issues/21) |
+| Intégration continue (pytest + Ruff) | à désigner | — | non prioritaire | [#22](https://github.com/alanmary1789-svg/soundfinder-project/issues/22) |
 
 ## Contrats des modules
 
@@ -67,7 +75,8 @@ erreurs.
 3. **Chaque responsable écrit le contrat de son module** dans `docs/` et prévient
    l'équipe avant tout changement incompatible.
 4. **Une Issue GitHub par livrable**, avec son responsable, son objectif, ses entrées et
-   sorties et ses critères d'acceptation.
+   sorties et ses critères d'acceptation. Elle est assignée à son responsable une fois
+   la répartition validée.
 5. **Une branche par fonctionnalité**, fusionnée dans `main` uniquement par une Pull
    Request approuvée par un autre membre, après `python -m pytest` et `ruff check .`.
 6. **Fusion par « Create a merge commit »**, jamais par « Squash and merge » : plusieurs
