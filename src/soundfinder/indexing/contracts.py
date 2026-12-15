@@ -19,10 +19,35 @@ class AudioData:
     samples: NDArray[np.float32]
     sample_rate: int
 
+    def __post_init__(self) -> None:
+        try:
+            samples = np.asarray(self.samples)
+            samples = samples.astype(np.float32)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("samples must be a numeric 1-D or 2-D array.") from exc
+
+        if samples.ndim not in (1, 2):
+            raise ValueError("samples must be a 1-D or 2-D array.")
+        if samples.size == 0:
+            raise ValueError("samples must not be empty.")
+        if not np.all(np.isfinite(samples)):
+            raise ValueError("samples must contain only finite values.")
+        if (
+            isinstance(self.sample_rate, (bool, np.bool_))
+            or not isinstance(self.sample_rate, (int, np.integer))
+            or int(self.sample_rate) <= 0
+        ):
+            raise ValueError("sample_rate must be a positive integer.")
+
+        object.__setattr__(self, "samples", samples)
+        object.__setattr__(self, "sample_rate", int(self.sample_rate))
+
     @property
     def duration(self) -> float:
         """Durée du signal normalisé en secondes."""
-        return float(self.samples.shape[0]) / float(self.sample_rate)
+        if self.samples.size == 0:
+            return 0.0
+        return float(self.samples.shape[-1]) / float(self.sample_rate)
 
 
 @dataclass(frozen=True)
