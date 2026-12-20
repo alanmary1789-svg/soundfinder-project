@@ -26,6 +26,10 @@ demucs = [
 eval = [
     "musdb>=0.4.3,<1",
 ]
+embeddings = [
+    "torch>=2.1",
+    "transformers>=5,<6",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]
