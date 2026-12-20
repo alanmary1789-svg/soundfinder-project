@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from soundfinder.indexing import LibraryIndexer, stub_classify
+from soundfinder.indexing import LibraryIndexer, create_library_indexer, stub_classify
 from soundfinder.indexing.contracts import stub_encode, stub_load_audio
 from soundfinder.storage import SampleDatabase
 
@@ -31,6 +31,22 @@ def _write_test_wav(
         wf.writeframes(signal.tobytes())
 
 
+def test_create_library_indexer_accepts_explicit_decoder_and_encoder() -> None:
+    with SampleDatabase(":memory:") as db:
+        indexer = create_library_indexer(
+            db=db,
+            decoder=stub_load_audio,
+            encoder=stub_encode,
+            classifier=stub_classify,
+        )
+
+        assert isinstance(indexer, LibraryIndexer)
+        assert indexer.db is db
+        assert indexer.decoder is stub_load_audio
+        assert indexer.encoder is stub_encode
+        assert indexer.classifier is stub_classify
+
+
 def test_index_directory_scans_recursively_and_stores_vectors(tmp_path: Path) -> None:
     _write_test_wav(tmp_path / "kicks" / "kick_01.wav", freq=60.0)
     _write_test_wav(tmp_path / "snares" / "snare_01.wav", freq=220.0)
@@ -45,6 +61,13 @@ def test_index_directory_scans_recursively_and_stores_vectors(tmp_path: Path) ->
         assert report.skipped == 0
         assert report.errors == 0
         assert report.deleted == 0
+        assert report.elapsed_seconds >= 0.0
+        assert report.discovery_seconds >= 0.0
+        assert report.decode_seconds >= 0.0
+        assert report.encode_seconds >= 0.0
+        assert report.classification_seconds >= 0.0
+        assert report.storage_seconds >= 0.0
+        assert report.cleanup_seconds >= 0.0
 
         ids, matrix = db.fetch_vectors(feature_version="dsp_v1")
         assert len(ids) == 2

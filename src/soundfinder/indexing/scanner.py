@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from time import perf_counter
 
 from soundfinder.indexing.contracts import AudioDecoder, FeatureEncoder, InstrumentClassifier
 from soundfinder.storage import SampleDatabase, SampleRecord
@@ -20,6 +21,13 @@ class IndexingReport:
     skipped: int = 0
     errors: int = 0
     deleted: int = 0
+    elapsed_seconds: float = 0.0
+    discovery_seconds: float = 0.0
+    decode_seconds: float = 0.0
+    encode_seconds: float = 0.0
+    classification_seconds: float = 0.0
+    storage_seconds: float = 0.0
+    cleanup_seconds: float = 0.0
 
 
 class LibraryIndexer:
@@ -61,11 +69,17 @@ class LibraryIndexer:
         progress_callback: ProgressCallback | None = None,
     ) -> IndexingReport:
         """Indexe un répertoire local sans modifier les fichiers originaux."""
+        started_at = perf_counter()
         root = Path(root_dir).expanduser().resolve()
+        discovery_started_at = perf_counter()
         audio_files = self.discover_audio_files(root)
+        discovery_elapsed = perf_counter() - discovery_started_at
         total = len(audio_files)
 
-        report = IndexingReport(scanned=total)
+        report = IndexingReport(
+            scanned=total,
+            discovery_seconds=discovery_elapsed,
+        )
         active_paths: list[Path] = []
 
         for idx, file_path in enumerate(audio_files, start=1):
@@ -81,8 +95,11 @@ class LibraryIndexer:
             )
 
         if cleanup_missing:
+            cleanup_started_at = perf_counter()
             report.deleted = self.db.delete_missing_paths(active_paths, root=root)
+            report.cleanup_seconds = perf_counter() - cleanup_started_at
 
+        report.elapsed_seconds = perf_counter() - started_at
         return report
 
     def _process_single_file(
@@ -98,16 +115,20 @@ class LibraryIndexer:
             file_size = int(stat.st_size)
             mtime_ns = int(stat.st_mtime_ns)
         except OSError as exc:
-            self.db.upsert_sample(
-                SampleRecord(
-                    file_path=str(file_path),
-                    file_size=0,
-                    mtime_ns=0,
-                    format=ext,
-                    status="error",
-                    error_message=f"Erreur système : {exc}",
+            storage_started_at = perf_counter()
+            try:
+                self.db.upsert_sample(
+                    SampleRecord(
+                        file_path=str(file_path),
+                        file_size=0,
+                        mtime_ns=0,
+                        format=ext,
+                        status="error",
+                        error_message=f"Erreur système : {exc}",
+                    )
                 )
-            )
+            finally:
+                report.storage_seconds += perf_counter() - storage_started_at
             report.errors += 1
             return
 
@@ -123,8 +144,17 @@ class LibraryIndexer:
             return
 
         try:
-            audio = self.decoder(file_path)
-            vector = self.encoder(audio)
+            decode_started_at = perf_counter()
+            try:
+                audio = self.decoder(file_path)
+            finally:
+                report.decode_seconds += perf_counter() - decode_started_at
+
+            encode_started_at = perf_counter()
+            try:
+                vector = self.encoder(audio)
+            finally:
+                report.encode_seconds += perf_counter() - encode_started_at
 
             channels = 1 if audio.samples.ndim == 1 else int(audio.samples.shape[0])
             duration_sec = float(audio.duration)
@@ -134,42 +164,71 @@ class LibraryIndexer:
             classifier_version = existing.classifier_version if existing else None
 
             if self.classifier is not None:
-                prediction = self.classifier(audio, vector)
-                instrument_class = prediction.instrument_class
-                class_confidence = prediction.confidence
-                classifier_version = prediction.classifier_version
+                classification_started_at = perf_counter()
+                try:
+                    prediction = self.classifier(audio, vector)
+                    instrument_class = prediction.instrument_class
+                    class_confidence = prediction.confidence
+                    classifier_version = prediction.classifier_version
+                finally:
+                    report.classification_seconds += (
+                        perf_counter() - classification_started_at
+                    )
 
-            sample_id = self.db.upsert_sample(
-                SampleRecord(
-                    file_path=str(file_path),
-                    file_size=file_size,
-                    mtime_ns=mtime_ns,
-                    format=ext,
-                    sample_rate=int(audio.sample_rate),
-                    channels=channels,
-                    duration_sec=duration_sec,
-                    instrument_class=instrument_class,
-                    class_confidence=class_confidence,
-                    classifier_version=classifier_version,
-                    status="indexed",
-                    error_message=None,
+            storage_started_at = perf_counter()
+            try:
+                sample_id = self.db.upsert_sample(
+                    SampleRecord(
+                        file_path=str(file_path),
+                        file_size=file_size,
+                        mtime_ns=mtime_ns,
+                        format=ext,
+                        sample_rate=int(audio.sample_rate),
+                        channels=channels,
+                        duration_sec=duration_sec,
+                        instrument_class=instrument_class,
+                        class_confidence=class_confidence,
+                        classifier_version=classifier_version,
+                        status="indexed",
+                        error_message=None,
+                    )
                 )
-            )
-            self.db.upsert_vector(
-                sample_id=sample_id,
-                vector=vector,
-                feature_version=feature_version,
-            )
+                self.db.upsert_vector(
+                    sample_id=sample_id,
+                    vector=vector,
+                    feature_version=feature_version,
+                )
+            finally:
+                report.storage_seconds += perf_counter() - storage_started_at
             report.indexed += 1
         except Exception as exc:  # noqa: BLE001
-            self.db.upsert_sample(
-                SampleRecord(
-                    file_path=str(file_path),
-                    file_size=file_size,
-                    mtime_ns=mtime_ns,
-                    format=ext,
-                    status="error",
-                    error_message=str(exc),
+            storage_started_at = perf_counter()
+            try:
+                self.db.upsert_sample(
+                    SampleRecord(
+                        file_path=str(file_path),
+                        file_size=file_size,
+                        mtime_ns=mtime_ns,
+                        format=ext,
+                        status="error",
+                        error_message=str(exc),
+                    )
                 )
-            )
+            finally:
+                report.storage_seconds += perf_counter() - storage_started_at
             report.errors += 1
+
+
+def create_library_indexer(
+    db: SampleDatabase,
+    decoder: AudioDecoder,
+    encoder: FeatureEncoder,
+    classifier: InstrumentClassifier | None = None,
+) -> LibraryIndexer:
+    """Construit un indexeur avec ses dépendances audio explicites."""
+    return LibraryIndexer(
+        db=db,
+        decoder=decoder,
+        encoder=encoder,
+        classifier=classifier,
+    )

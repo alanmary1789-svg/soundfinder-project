@@ -14,6 +14,7 @@ from soundfinder.indexing.scanner import (
     SUPPORTED_EXTENSIONS,
     IndexingReport,
     LibraryIndexer,
+    create_library_indexer,
 )
 
 __all__ = [
@@ -27,6 +28,7 @@ __all__ = [
     "InstrumentClassifier",
     "InstrumentPrediction",
     "LibraryIndexer",
+    "create_library_indexer",
     "stub_classify",
     "stub_encode",
     "stub_load_audio",
